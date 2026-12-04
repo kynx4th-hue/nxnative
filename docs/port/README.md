@@ -4,7 +4,7 @@ Status: architecture proposal based on the current repository audit. No game pro
 
 ## Product decision
 
-Build two installable iOS products from one repository and one shared runtime codebase:
+Build two installable iOS products from one repository. The standalone game embeds the existing game-specific runtime; the library app is a separate manager and shares data models and design components, not a live game process:
 
 1. **NXNative** — a multi-game library and launcher companion. It owns the library UI, per-title metadata, install/export status, controller presets, app settings, and links to each game's standalone app.
 2. **Jump Force** — a standalone game app generated from the existing per-game iOS packer. It must remain independently installable and launch without NXNative.
@@ -53,7 +53,7 @@ Therefore the current packer already provides most of the **Jump Force standalon
 
 ### Shared code
 
-Initially, share source and build tooling rather than introducing a new dynamic runtime framework. The current host is compiled with a selected `GAME` profile and game modules are embedded into the generated app; this is not yet a generic runtime that can load arbitrary game binaries at runtime.
+Initially, share source and build tooling rather than introducing a new dynamic runtime framework. The standalone target uses the current game-specific host build. The library app uses shared catalog models and UI components, but does not load or execute guest game code. The current host is compiled with a selected `GAME` profile and game modules are embedded into the generated app; this is not yet a generic runtime that can load arbitrary game binaries at runtime.
 
 Shared areas remain:
 - `dm/host` — Horizon service host, lifecycle, file system, input, audio, networking and diagnostics.
