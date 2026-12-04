@@ -5,7 +5,8 @@
 - [x] Confirm the existing app is generated per game and that the current launcher is a per-game settings screen.
 - [x] Confirm Jump Force has no committed profile under title ID `0100183010F12000`.
 - [x] Record the Dropbox Base + Update source and the known unknowns.
-- [ ] Run survey-only extraction from the actual Base + Update NSP pair.
+- [x] Add a safe survey-only workflow mode (default on) with the Jump Force base title ID and no IPA upload.
+- [ ] Trigger the survey workflow and inspect its report.
 - [ ] Review the survey and establish exact engine/API/module requirements.
 
 ## Phase 1 — Jump Force bring-up
