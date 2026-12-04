@@ -42,11 +42,16 @@ jobs:
       - name: Preflight Dropbox configuration
         env:
           DROPBOX_TOKEN: ${{ secrets.DROPBOX_TOKEN }}
+          PROD_KEYS: ${{ secrets.PROD_KEYS }}
         shell: bash
         run: |
           set -euo pipefail
           if [ -z "${DROPBOX_TOKEN:-}" ]; then
             echo "Missing repository secret DROPBOX_TOKEN" >&2
+            exit 1
+          fi
+          if [ -z "${PROD_KEYS:-}" ]; then
+            echo "Missing repository secret PROD_KEYS; encrypted Jump Force NSP packages cannot be surveyed without the user's keys." >&2
             exit 1
           fi
 
@@ -236,7 +241,7 @@ jobs:
             --keep-extracted
             --progress lines
             --work-dir "$RUNNER_TEMP/nxnative-work"
-            --out "$RUNNER_TEMP/output/NXNative.ipa"
+            --out "$RUNNER_TEMP/output/JumpForce.ipa"
           )
 
           if [ -n "${APP_NAME:-}" ]; then
@@ -310,7 +315,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          IPA="$RUNNER_TEMP/output/NXNative.ipa"
+          IPA="$RUNNER_TEMP/output/JumpForce.ipa"
           test -s "$IPA"
           unzip -tq "$IPA" >/dev/null
           echo "IPA validation passed."
@@ -334,14 +339,14 @@ jobs:
         run: |
           set -euo pipefail
 
-          test -s "$RUNNER_TEMP/output/NXNative.ipa"
+          test -s "$RUNNER_TEMP/output/JumpForce.ipa"
           test -n "${DROPBOX_TOKEN:-}"
 
           UPLOAD="$RUNNER_TEMP/dropbox-upload"
           WORK="$RUNNER_TEMP/nxnative-work"
 
           mkdir -p "$UPLOAD/RomFS"
-          cp "$RUNNER_TEMP/output/NXNative.ipa" "$UPLOAD/"
+          cp "$RUNNER_TEMP/output/JumpForce.ipa" "$UPLOAD/"
           ditto "$RUNNER_TEMP/debug" "$UPLOAD/Debug"
 
           # Preserve relative paths for every RomFS image.
