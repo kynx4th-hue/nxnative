@@ -12,6 +12,16 @@ on:
         description: "Optional iOS app display name"
         required: false
         type: string
+      title_id:
+        description: "Base game title ID"
+        required: true
+        type: string
+        default: "0100183010F12000"
+      survey_only:
+        description: "Survey packages only; do not create an IPA"
+        required: true
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -208,15 +218,18 @@ jobs:
             echo "PROD_KEYS secret not set; encrypted NSP/XCI inputs may require keys."
           fi
 
-      - name: Build unsigned iOS IPA
+      - name: Survey game or build unsigned iOS IPA
         env:
           APP_NAME: ${{ inputs.app_name }}
+          GAME_TITLE_ID: ${{ inputs.title_id }}
+          SURVEY_ONLY: ${{ inputs.survey_only }}
         shell: bash
         run: |
           set -euo pipefail
 
           ARGS=(
             "$GAME_INPUT"
+            --title-id "$GAME_TITLE_ID"
             --platform ios
             --romfs separate
             --show-fps
@@ -228,6 +241,11 @@ jobs:
 
           if [ -n "${APP_NAME:-}" ]; then
             ARGS+=(--app-name "$APP_NAME")
+          fi
+
+          if [ "$SURVEY_ONLY" = "true" ]; then
+            ARGS+=(--survey-only)
+            echo "Survey-only mode: no provisional profile or IPA will be produced."
           fi
 
           if [ -f "$RUNNER_TEMP/prod.keys" ]; then
@@ -273,8 +291,22 @@ jobs:
           xcodebuild -version > "$DEBUG/xcode-version.txt" 2>&1
           python3 --version > "$DEBUG/python-version.txt" 2>&1
 
+      - name: Collect survey report
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          mkdir -p "$RUNNER_TEMP/debug/survey"
+          if [ -d "${GAME_INPUT:-}" ]; then
+            while IFS= read -r -d '' dir; do
+              cp -R "$dir" "$RUNNER_TEMP/debug/survey/"
+            done < <(find "$GAME_INPUT" -type d -name '*_survey' -prune -print0)
+          fi
+          find "$RUNNER_TEMP/debug/survey" -maxdepth 4 -type f -print 2>/dev/null \
+            | tee "$RUNNER_TEMP/debug/survey-files.txt"
+
       - name: Validate IPA
-        if: success()
+        if: success() && inputs.survey_only != true
         shell: bash
         run: |
           set -euo pipefail
@@ -295,7 +327,7 @@ jobs:
           retention-days: 7
 
       - name: Upload IPA, RomFS and logs to Dropbox
-        if: success()
+        if: success() && inputs.survey_only != true
         env:
           DROPBOX_TOKEN: ${{ secrets.DROPBOX_TOKEN }}
         shell: bash
@@ -335,3 +367,22 @@ jobs:
             --checkers 4
 
           echo "Dropbox upload complete: /NXNative/Builds/${GITHUB_RUN_NUMBER}"
+
+      - name: Upload survey report to Dropbox
+        if: success() && inputs.survey_only == true
+        env:
+          DROPBOX_TOKEN: ${{ secrets.DROPBOX_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d "$RUNNER_TEMP/debug/survey"
+          test -n "$(find "$RUNNER_TEMP/debug/survey" -type f -print -quit)"
+          export RCLONE_CONFIG_NX_TYPE=dropbox
+          export RCLONE_CONFIG_NX_TOKEN="$(
+            python3 -c 'import json,os; print(json.dumps({"access_token":os.environ["DROPBOX_TOKEN"],"token_type":"bearer"}))'
+          )"
+          rclone copy \
+            "$RUNNER_TEMP/debug/survey" \
+            "nx:/NXNative/Reports/JumpForce/Survey/${GITHUB_RUN_NUMBER}" \
+            --progress --transfers 2 --checkers 4
+          echo "Survey uploaded: /NXNative/Reports/JumpForce/Survey/${GITHUB_RUN_NUMBER}"
